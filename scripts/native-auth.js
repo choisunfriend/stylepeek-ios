@@ -1,7 +1,8 @@
 // native-auth.js — 앱(iOS) 안에서만 동작. 쇼핑몰·미용실 지도(iframe)의 로그인을 앱이 대신 처리
 // (2026-11-28) 쇼핑몰은 iframe 이라 애플 로그인 창을 직접 띄울 수 없음 → 앱이 네이티브 애플 로그인
 //   쇼핑몰 → 앱  { type: "gyeol-auth-get" }              지금 토큰 주세요
-//   쇼핑몰 → 앱  { type: "gyeol-login", provider: "apple" } 로그인 버튼
+//   쇼핑몰 → 앱  { type: "gyeol-login", provider: "apple"|"google"|"kakao" } 로그인 버튼
+//   구글·카카오: 사파리 창(Browser)으로 서버 로그인 → com.ylcompany.stylepeek://oauth?ticket= 로 돌아옴 → 티켓+verifier 로 토큰 받음
 //   쇼핑몰 → 앱  { type: "gyeol-logout" }                로그아웃·탈퇴 → 토큰 버림
 //   앱 → 쇼핑몰  { type: "gyeol-auth", token | null }  ·  { type: "gyeol-login-error", error }
 // 토큰은 앱 저장소(Preferences = UserDefaults)에 보관. 서버: 쇼핑몰의 /api/customer/login
@@ -65,6 +66,52 @@
     });
   }
 
+  // (2026-11-28) 구글·카카오 — 서버 경유(설명: 쇼핑몰 src/lib/oauth-web.ts)
+  var pending = null; // { src, verifier, timer }
+  function b64u(buf) {
+    return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function failWeb(err) {
+    if (!pending) return;
+    var p = pending; pending = null; clearTimeout(p.timer);
+    reply(p.src, { type: 'gyeol-login-error', error: err });
+  }
+  function loginWeb(src, provider) {
+    if (!P.Browser || !P.App) return reply(src, { type: 'gyeol-login-error', error: 'unsupported' });
+    if (pending) failWeb('cancelled');
+    var a = new Uint8Array(32); crypto.getRandomValues(a);
+    var verifier = b64u(a);
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)).then(function (h) {
+      // 10분 안에 안 돌아오면 포기
+      pending = { src: src, verifier: verifier, timer: setTimeout(function () { failWeb('cancelled'); }, 600000) };
+      return P.Browser.open({ url: MK + '/api/customer/oauth/' + provider + '/start?chal=' + b64u(h) + '&lang=' + lang(), presentationStyle: 'popover' });
+    }).catch(function () { failWeb('unsupported'); });
+  }
+  function onAppUrl(ev) {
+    var url = (ev && ev.url) || '';
+    if (url.indexOf('com.ylcompany.stylepeek://oauth') !== 0 || !pending) return;
+    try { P.Browser.close(); } catch (e) {}
+    var q = new URL(url.replace('com.ylcompany.stylepeek://', 'https://x/')).searchParams;
+    if (!q.get('ticket')) return failWeb(q.get('error') || 'failed');
+    var p = pending;
+    getToken().then(function (old) {
+      var h = { 'Content-Type': 'application/json', 'X-Gyeol-Lang': lang() };
+      if (old) h.Authorization = 'Bearer ' + old;
+      return fetch(MK + '/api/customer/oauth/finish', { method: 'POST', headers: h, body: JSON.stringify({ ticket: q.get('ticket'), verifier: p.verifier, platform: 'ios' }) });
+    }).then(function (resp) {
+      return resp.json().then(function (d) {
+        if (!resp.ok || !d.success || !TOKEN_RE.test(d.token || '')) throw new Error(d.error || ('HTTP ' + resp.status));
+        return setToken(d.token).then(function () {
+          if (pending !== p) return; pending = null; clearTimeout(p.timer);
+          reply(p.src, { type: 'gyeol-auth', token: d.token });
+        });
+      });
+    }).catch(function (e) { failWeb(String(e && (e.message || e)).slice(0, 200)); });
+  }
+  if (P.App) P.App.addListener('appUrlOpen', onAppUrl);
+  // 사용자가 사파리 창을 그냥 닫으면
+  if (P.Browser) P.Browser.addListener('browserFinished', function () { setTimeout(function () { failWeb('cancelled'); }, 800); });
+
   window.addEventListener('message', function (e) {
     if (e.origin !== MK || !e.source) return;
     var d = e.data;
@@ -73,6 +120,7 @@
       getToken().then(function (t) { reply(e.source, { type: 'gyeol-auth', token: t }); });
     } else if (d.type === 'gyeol-login') {
       if (d.provider === 'apple') loginApple(e.source);
+      else if (d.provider === 'google' || d.provider === 'kakao') loginWeb(e.source, d.provider);
       else reply(e.source, { type: 'gyeol-login-error', error: 'unsupported' });
     } else if (d.type === 'gyeol-logout') {
       setToken(null);

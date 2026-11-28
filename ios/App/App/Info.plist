@@ -55,5 +55,18 @@
 	<string>만든 헤어 미리보기 사진을 내 사진 앱에 저장합니다.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.ylcompany.stylepeek</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.ylcompany.stylepeek</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Confirm it is you with Face ID to protect your saved photos.</string>
 </dict>
 </plist>
