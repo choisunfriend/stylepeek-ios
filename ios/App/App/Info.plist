@@ -47,6 +47,8 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Shows salons near you on the map. Your location is not stored.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>머리 모양을 3D로 만들기 위해 정면·옆·뒤 사진을 찍습니다. 사진은 기기 안에서만 처리합니다.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
