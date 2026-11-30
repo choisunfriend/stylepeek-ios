@@ -46,3 +46,100 @@ workflows:
         auth: integration
         submit_to_testflight: true
         submit_to_app_store: false
+
+  # ==========================================================================
+  # (2026-11-30) 시뮬레이터 자동 확인 — 서명·업로드 없음, App Store 빌드와 따로
+  #   Start new build 에서 워크플로를 "Stylepeek 시뮬레이터 확인"으로 골라 실행
+  #   하는 일: 시뮬레이터용으로 빌드 → 최신 iOS 아이폰 시뮬레이터 켜기 → 위치(서울)·권한 주기 →
+  #            앱 실행 → 90초 동안 화면 녹화 + 5초마다 스크린샷 + 앱 콘솔(JS console 포함)·시스템 로그·충돌 보고서
+  #   결과(Artifacts): sim-check.zip — 영상(run.mp4)·스크린샷·로그 · App-simulator.zip(Appetize 등에 올릴 수 있는 .app)
+  #   ※ 화면을 누르지는 않음(켜지는지·처음 화면·충돌 확인용) · 제출용 영상은 실제 기기로 찍어야 함
+  # ==========================================================================
+  ios-simulator-check:
+    name: Stylepeek 시뮬레이터 확인
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      node: 20
+      xcode: latest
+      vars:
+        APP_REPO: https://github.com/choisunfriend/haircut-helper-app.git
+        BUNDLE_ID: com.ylcompany.stylepeek
+        RUN_SECONDS: "90"
+    triggering:
+      events: []
+    scripts:
+      - name: 배포 레포 가져오기
+        script: git clone --depth 1 "$APP_REPO" ../haircut-helper-app
+      - name: 패키지 설치
+        script: npm ci --legacy-peer-deps
+      - name: www 만들기
+        script: node scripts/prepare-www.mjs ../haircut-helper-app
+      - name: Capacitor 동기화
+        script: npx cap sync ios
+      - name: 시뮬레이터용 빌드(서명 없음)
+        script: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tail -40
+          ls -la build/sim/Build/Products/Debug-iphonesimulator/App.app
+          mkdir -p build/sim-out
+          (cd build/sim/Build/Products/Debug-iphonesimulator && zip -qr "$CM_BUILD_DIR/build/sim-out/App-simulator.zip" App.app)
+      - name: 시뮬레이터 켜고 앱 실행·녹화
+        script: |
+          OUT="$CM_BUILD_DIR/build/sim-out"; mkdir -p "$OUT/shots"
+          # 가장 최신 iOS 런타임의 아이폰 하나 고르기
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys,re
+          d=json.load(sys.stdin)["devices"]
+          best=None
+          for rt,devs in d.items():
+              m=re.search(r"iOS-(\d+)-(\d+)",rt)
+              if not m: continue
+              ver=(int(m.group(1)),int(m.group(2)))
+              for dv in devs:
+                  if dv["name"].startswith("iPhone") and dv.get("isAvailable",True):
+                      key=(ver, "Pro" in dv["name"])
+                      if best is None or key>best[0]: best=(key,dv["udid"],dv["name"],rt)
+          print(best[1]); sys.stderr.write("시뮬레이터: %s · %s\n"%(best[2],best[3]))
+          ')
+          echo "UDID=$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl location "$UDID" set 37.5665,126.9780 || true
+          xcrun simctl install "$UDID" build/sim/Build/Products/Debug-iphonesimulator/App.app
+          for p in location location-always photos camera; do xcrun simctl privacy "$UDID" grant $p "$BUNDLE_ID" || true; done
+          # 시스템 로그(앱 프로세스만) · 녹화 시작
+          xcrun simctl spawn "$UDID" log stream --style compact --level debug --predicate 'process == "App"' > "$OUT/system.log" 2>&1 &
+          LOGPID=$!
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/run.mp4" > "$OUT/record.log" 2>&1 &
+          RECPID=$!
+          sleep 2
+          # 앱 실행 — 앱 콘솔(Capacitor 가 JS console.log 도 여기로 찍음)
+          xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$BUNDLE_ID" > "$OUT/app-console.log" 2>&1 &
+          APPPID=$!
+          i=0
+          while [ $i -lt $RUN_SECONDS ]; do
+            sleep 5; i=$((i+5))
+            xcrun simctl io "$UDID" screenshot "$OUT/shots/$(printf '%03d' $i)s.png" >/dev/null 2>&1 || true
+            if ! xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "$BUNDLE_ID"; then
+              echo "⚠️ ${i}초 무렵 앱이 실행 중이 아님(꺼졌을 수 있음)" | tee -a "$OUT/summary.txt"
+            fi
+          done
+          kill -INT $RECPID 2>/dev/null; wait $RECPID 2>/dev/null
+          kill $APPPID $LOGPID 2>/dev/null || true
+          # 충돌 보고서
+          mkdir -p "$OUT/crash"
+          find ~/Library/Logs/DiagnosticReports -name 'App*' -newer "$OUT/record.log" -exec cp {} "$OUT/crash/" \; 2>/dev/null || true
+          {
+            echo "시뮬레이터 UDID: $UDID"
+            xcrun simctl list devices | grep "$UDID" || true
+            echo "충돌 보고서: $(ls "$OUT/crash" | wc -l | tr -d ' ')개"
+            echo "콘솔 오류 줄:"; grep -iE 'error|exception|fatal|crash' "$OUT/app-console.log" | head -40 || true
+          } >> "$OUT/summary.txt"
+          cat "$OUT/summary.txt"
+          (cd "$OUT/.." && zip -qr "$CM_BUILD_DIR/build/sim-check.zip" sim-out -x 'sim-out/App-simulator.zip')
+    artifacts:
+      - build/sim-check.zip
+      - build/sim-out/App-simulator.zip
