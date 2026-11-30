@@ -93,6 +93,10 @@
   function onAppUrl(ev) {
     var url = (ev && ev.url) || '';
     if (url.indexOf('com.ylcompany.stylepeek://oauth') !== 0 || !pending) return;
+    // (2026-12-01) 돌아온 뒤 우리가 사파리 창을 닫으면 browserFinished 가 와서 0.8초 뒤 'cancelled' 로 끝내 버렸음
+    //   → 서버 마무리(/oauth/finish)가 0.8초보다 오래 걸리면 "로그인 실패"가 뜨고, 그 뒤 성공해도 창이 안 닫히던 원인
+    //   마무리 중(finishing)에는 browserFinished 를 무시
+    pending.finishing = true;
     try { P.Browser.close(); } catch (e) {}
     var q = new URL(url.replace('com.ylcompany.stylepeek://', 'https://x/')).searchParams;
     if (!q.get('ticket')) return failWeb(q.get('error') || 'failed');
@@ -105,15 +109,21 @@
       return resp.json().then(function (d) {
         if (!resp.ok || !d.success || !TOKEN_RE.test(d.token || '')) throw new Error(d.error || ('HTTP ' + resp.status));
         return setToken(d.token).then(function () {
-          if (pending !== p) return; pending = null; clearTimeout(p.timer);
+          // 성공이면 무조건 알림(예전엔 중간에 pending 이 지워졌으면 알리지 않아 로그인 창이 그대로 남았음)
+          if (pending === p) { pending = null; clearTimeout(p.timer); }
           reply(p.src, { type: 'gyeol-auth', token: d.token });
         });
       });
-    }).catch(function (e) { failWeb(String(e && (e.message || e)).slice(0, 200)); });
+    }).catch(function (e) {
+      var m = String(e && (e.message || e)).slice(0, 200);
+      if (pending === p) failWeb(m); else reply(p.src, { type: 'gyeol-login-error', error: m });
+    });
   }
   if (P.App) P.App.addListener('appUrlOpen', onAppUrl);
   // 사용자가 사파리 창을 그냥 닫으면
-  if (P.Browser) P.Browser.addListener('browserFinished', function () { setTimeout(function () { failWeb('cancelled'); }, 800); });
+  if (P.Browser) P.Browser.addListener('browserFinished', function () {
+    setTimeout(function () { if (pending && !pending.finishing) failWeb('cancelled'); }, 800);
+  });
 
   window.addEventListener('message', function (e) {
     if (e.origin !== MK || !e.source) return;

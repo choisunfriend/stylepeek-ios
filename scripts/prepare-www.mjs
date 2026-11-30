@@ -42,7 +42,8 @@ REWRITE.push(["import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10
 
 fs.copyFileSync(path.join(ROOT, 'scripts', 'native-save.js'), path.join(V, 'native-save.js'));
 fs.copyFileSync(path.join(ROOT, 'scripts', 'native-auth.js'), path.join(V, 'native-auth.js'));
-fs.copyFileSync(path.join(ROOT, 'scripts', 'native-lock.js'), path.join(V, 'native-lock.js'));   // (2026-11-28) 앱 잠금
+fs.copyFileSync(path.join(ROOT, 'scripts', 'native-lock.js'), path.join(V, 'native-lock.js'));
+fs.copyFileSync(path.join(ROOT, 'scripts', 'native-geo.js'), path.join(V, 'native-geo.js'));     // (2026-12-01) 지도 위치를 앱이 대신(“localhost 위치 허용” 창 반복 방지)   // (2026-11-28) 앱 잠금
 
 // ---- 글꼴 ----
 const FD = path.join(V, 'fonts'); fs.mkdirSync(FD, { recursive: true });
@@ -97,7 +98,7 @@ for (const f of files) {
     // 심사 모드 끄기(결제·구매 링크·위치를 그대로 보여 줌)
     s = s.replace('<head>', '<head><script>window.APP_REVIEW={on:false};</script>');
     // 사진 저장 → iOS 공유 시트(내 사진 앱에 저장)
-    s = s.replace('</body>', '<script src="vendor/native-save.js"></script><script src="vendor/native-auth.js"></script></body>');
+    s = s.replace('</body>', '<script src="vendor/native-save.js"></script><script src="vendor/native-auth.js"></script><script src="vendor/native-geo.js"></script></body>');
     // 앱 잠금 — 앱 화면보다 먼저 가리도록 body 맨 앞
     s = s.replace(/<body([^>]*)>/, '<body$1><script src="vendor/native-lock.js"></script>');
   }
