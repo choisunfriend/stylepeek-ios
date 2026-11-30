@@ -31,4 +31,4 @@ haircut-helper-app에 올린 뒤 Codemagic에서 Start new build만 다시 누�
 
 ## 알아 둘 것
 - 카메라는 웹 방식(getUserMedia)을 그대로 씁니다(iOS 15 WKWebView 지원). 네이티브 카메라 플러그인은 다음 단계.
-- 쇼핑몰(workers.dev)은 인터넷이 필요합니다. 심사 모드(`APP_REVIEW.on`)로 결제·구매 링크·위치 없음.
+- 쇼핑몰(workers.dev)은 인터넷이 필요합니다. 
