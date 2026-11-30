@@ -12,7 +12,7 @@ workflows:
         distribution_type: app_store
         bundle_identifier: com.ylcompany.stylepeek
       node: 20
-      xcode: 27.2   # (2026-11-30) Apple이 Xcode 27(iOS 27 SDK) 이상 빌드만 받음 · 27.2 실패 원인은 서명 프로필(Sign in with Apple)이었고 고침
+      xcode: latest   # (2026-11-30) Apple이 Xcode 27 이상만 받음 · "27.2"로 적으면 M2에서 대기만 해서 latest(=27.2로 돌았던 설정)로
       vars:
         APP_REPO: https://github.com/choisunfriend/haircut-helper-app.git
     triggering:
