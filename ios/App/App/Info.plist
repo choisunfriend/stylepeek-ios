@@ -68,6 +68,9 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Shows salons near you on the map. Your location is not stored.</string>
+	<!-- (2026-12-01) 위치 플러그인(@capacitor/geolocation)이 "항상 허용" API 도 참조해서 App Store Connect 가 요구(ITMS-90683). 앱은 사용 중에만 씀 -->
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Shows salons near you on the map while you use the app. Your location is not stored and is not used in the background.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>머리 모양을 3D로 만들기 위해 정면·옆·뒤 사진을 찍습니다. 사진은 기기 안에서만 처리합니다.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
