@@ -143,3 +143,43 @@ workflows:
     artifacts:
       - build/sim-check.zip
       - build/sim-out/App-simulator.zip
+
+  # ==========================================================================
+  # (2026-12-02) 안드로이드 손님 앱 APK — Play 스토어 출시 전, 지원 페이지에서 직접 내려받게
+  # 준비(한 번): Codemagic → Team settings → Code signing identities → Android keystores →
+  #   stylepeek-release.keystore 업로드, Reference 이름 'stylepeek_keystore'
+  #   ⚠ 키스토어·비밀번호를 잃어버리면 같은 앱으로 업데이트 불가 — 안전한 곳에 따로 보관
+  # 실행: Start new build → "Today's Stylepeek Android APK"
+  # 결과(Artifacts): stylepeek.apk → stylepeek-support Releases 에 같은 이름으로 첨부
+  # ==========================================================================
+  android-apk:
+    name: Today's Stylepeek Android APK
+    instance_type: linux_x2
+    max_build_duration: 45
+    environment:
+      node: 20
+      java: 21
+      android_signing:
+        - stylepeek_keystore
+      vars:
+        APP_REPO: https://github.com/choisunfriend/haircut-helper-app.git
+    triggering:
+      events: []        # 수동 실행
+    scripts:
+      - name: 배포 레포 가져오기
+        script: git clone --depth 1 "$APP_REPO" ../haircut-helper-app
+      - name: 패키지 설치
+        script: npm ci --legacy-peer-deps
+      - name: www 만들기(라이브러리·글꼴·모델을 앱 안으로)
+        script: node scripts/prepare-www.mjs ../haircut-helper-app
+      - name: Capacitor 동기화
+        script: npx cap sync android
+      - name: APK 빌드
+        script: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../stylepeek.apk
+          ls -la ../stylepeek.apk
+    artifacts:
+      - stylepeek.apk
