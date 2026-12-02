@@ -30,8 +30,9 @@
 
   // (2026-12-03) 10분 동안 앱을 안 쓰면 쇼핑몰·미용실 지도(iframe) 로그인 해제
   //   앱을 켜 둔 채 10분(30초마다 확인) · 백그라운드/앱 종료 뒤 10분 지나 다시 열 때 모두 해당
-  //   토큰을 지우고 iframe 에 「토큰 없음」을 알린 뒤 다시 불러옴 → 다시 열리면 gyeol-auth-get 에 null
-  //   쇼핑몰 안 터치는 앱에서 보이지 않음 → iframe 으로 포커스가 들어갈 때·쇼핑몰이 보내는 메시지(gyeol-activity 포함)를 사용으로 셈
+  //   토큰을 지우고 iframe 에 { type:'gyeol-auth', token:null } → 쇼핑몰이 바로 로그아웃 상태로
+  //   「사용」 = 쇼핑몰·지도 안에서 쓴 것만(쇼핑몰이 30초마다 gyeol-activity 를 보냄 · 그 밖의 쇼핑몰 메시지도 포함)
+  //   앱 화면(촬영·3D 등)만 쓰고 있어도 쇼핑몰은 10분 뒤 로그아웃됨 — 의도한 동작
   var IDLE_MS = 10 * 60 * 1000, KEY_SEEN = 'gyeol_last_active', lastActive = Date.now(), savedAt = 0;
   function pget(k) { return P.Preferences ? P.Preferences.get({ key: k }).then(function (r) { return (r && r.value) || null; }) : Promise.resolve(null); }
   function pset(k, v) { return P.Preferences ? (v ? P.Preferences.set({ key: k, value: v }) : P.Preferences.remove({ key: k })) : Promise.resolve(); }
@@ -45,7 +46,6 @@
       var f = fs[i];
       if (String(f.src).indexOf(MK) !== 0) continue;
       try { f.contentWindow.postMessage({ type: 'gyeol-auth', token: null }, MK); } catch (e) {}
-      try { f.src = f.src; } catch (e) {}
     }
   }
   function idleLogout() {
@@ -72,12 +72,10 @@
     var t = Number(seen || 0);
     if (t && Date.now() - t > IDLE_MS) return setToken(null);
   }).catch(function () {}).then(function () { touch(true); });
-  ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (ev) { document.addEventListener(ev, function () { touch(); }, { capture: true, passive: true }); });
-  window.addEventListener('blur', function () { if (document.activeElement && document.activeElement.tagName === 'IFRAME') touch(); });
   setInterval(checkIdle, 30000);
   if (P.App) P.App.addListener('appStateChange', function (st) {
-    if (!st.isActive) { touch(true); return; }
-    checkIdle().then(function () { touch(true); });
+    if (!st.isActive) { savedAt = lastActive; pset(KEY_SEEN, String(lastActive)); return; }   // 마지막 쇼핑몰 사용 시각 저장
+    checkIdle();
   });
 
   function randomHex(n) {
