@@ -169,7 +169,13 @@ workflows:
       - name: 배포 레포 가져오기
         script: git clone --depth 1 "$APP_REPO" ../haircut-helper-app
       - name: 패키지 설치
-        script: npm ci --legacy-peer-deps
+        # (2026-12-02) npm 저장소 연결이 끊겨(EIDLETIMEOUT) 실패한 적 있음 → 재시도·대기 시간 늘리고, 그래도 안 되면 한 번 더
+        script: |
+          npm config set fetch-retries 5
+          npm config set fetch-retry-mintimeout 20000
+          npm config set fetch-retry-maxtimeout 120000
+          npm config set fetch-timeout 600000
+          npm ci --legacy-peer-deps || (sleep 20 && npm ci --legacy-peer-deps)
       - name: www 만들기(라이브러리·글꼴·모델을 앱 안으로)
         script: node scripts/prepare-www.mjs ../haircut-helper-app
       - name: Capacitor 동기화
