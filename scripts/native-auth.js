@@ -1,4 +1,5 @@
 // native-auth.js — 앱(iOS·안드로이드) 안에서만 동작.
+// (2026-12-03) 10분 동안 앱을 안 쓰면 쇼핑몰·미용실 지도 로그인 해제(아래 IDLE_MS)
 // (2026-11-30) 안드로이드: 네이티브 애플 로그인이 없음 → 애플도 구글·카카오처럼 브라우저 창(서버 경유)으로 쇼핑몰·미용실 지도(iframe)의 로그인을 앱이 대신 처리
 // (2026-11-28) 쇼핑몰은 iframe 이라 애플 로그인 창을 직접 띄울 수 없음 → 앱이 네이티브 애플 로그인
 //   쇼핑몰 → 앱  { type: "gyeol-auth-get" }              지금 토큰 주세요
@@ -26,6 +27,58 @@
     return Promise.resolve();
   }
   function reply(src, msg) { try { src.postMessage(msg, MK); } catch (e) {} }
+
+  // (2026-12-03) 10분 동안 앱을 안 쓰면 쇼핑몰·미용실 지도(iframe) 로그인 해제
+  //   앱을 켜 둔 채 10분(30초마다 확인) · 백그라운드/앱 종료 뒤 10분 지나 다시 열 때 모두 해당
+  //   토큰을 지우고 iframe 에 「토큰 없음」을 알린 뒤 다시 불러옴 → 다시 열리면 gyeol-auth-get 에 null
+  //   쇼핑몰 안 터치는 앱에서 보이지 않음 → iframe 으로 포커스가 들어갈 때·쇼핑몰이 보내는 메시지(gyeol-activity 포함)를 사용으로 셈
+  var IDLE_MS = 10 * 60 * 1000, KEY_SEEN = 'gyeol_last_active', lastActive = Date.now(), savedAt = 0;
+  function pget(k) { return P.Preferences ? P.Preferences.get({ key: k }).then(function (r) { return (r && r.value) || null; }) : Promise.resolve(null); }
+  function pset(k, v) { return P.Preferences ? (v ? P.Preferences.set({ key: k, value: v }) : P.Preferences.remove({ key: k })) : Promise.resolve(); }
+  function touch(force) {
+    var n = Date.now(); lastActive = n;
+    if (force || n - savedAt > 60000) { savedAt = n; pset(KEY_SEEN, String(n)); }
+  }
+  function logoutFrames() {
+    var fs = document.getElementsByTagName('iframe');
+    for (var i = 0; i < fs.length; i++) {
+      var f = fs[i];
+      if (String(f.src).indexOf(MK) !== 0) continue;
+      try { f.contentWindow.postMessage({ type: 'gyeol-auth', token: null }, MK); } catch (e) {}
+      try { f.src = f.src; } catch (e) {}
+    }
+  }
+  function idleLogout() {
+    return getToken().then(function (t) {
+      if (!t) return;
+      return setToken(null).then(function () {
+        logoutFrames();
+        var ko = lang() === 'ko', el = document.createElement('div');
+        el.textContent = ko ? '10분 동안 사용하지 않아 쇼핑몰 로그인이 해제되었어요.' : 'Signed out of the shop after 10 minutes of inactivity.';
+        el.style.cssText = 'position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);transform:translateX(-50%);z-index:2147483000;max-width:86%;padding:10px 14px;border-radius:10px;background:rgba(30,25,21,.92);color:#fff;font:13px/1.4 system-ui,sans-serif';
+        (document.body || document.documentElement).appendChild(el);
+        setTimeout(function () { el.remove(); }, 4000);
+      });
+    });
+  }
+  function checkIdle() {
+    return pget(KEY_SEEN).then(function (seen) {
+      var t = Math.max(Number(seen || 0), lastActive);
+      if (Date.now() - t > IDLE_MS) return idleLogout();
+    });
+  }
+  // 시작할 때: 마지막 사용이 10분 넘었으면 쇼핑몰이 토큰을 묻기 전에 먼저 지움
+  var ready = pget(KEY_SEEN).then(function (seen) {
+    var t = Number(seen || 0);
+    if (t && Date.now() - t > IDLE_MS) return setToken(null);
+  }).catch(function () {}).then(function () { touch(true); });
+  ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (ev) { document.addEventListener(ev, function () { touch(); }, { capture: true, passive: true }); });
+  window.addEventListener('blur', function () { if (document.activeElement && document.activeElement.tagName === 'IFRAME') touch(); });
+  setInterval(checkIdle, 30000);
+  if (P.App) P.App.addListener('appStateChange', function (st) {
+    if (!st.isActive) { touch(true); return; }
+    checkIdle().then(function () { touch(true); });
+  });
 
   function randomHex(n) {
     var a = new Uint8Array(n); crypto.getRandomValues(a);
@@ -129,8 +182,10 @@
     if (e.origin !== MK || !e.source) return;
     var d = e.data;
     if (!d || typeof d !== 'object') return;
+    touch();   // 쇼핑몰에서 온 메시지 = 사용 중
+    if (d.type === 'gyeol-activity') return;
     if (d.type === 'gyeol-auth-get') {
-      getToken().then(function (t) { reply(e.source, { type: 'gyeol-auth', token: t }); });
+      ready.then(getToken).then(function (t) { reply(e.source, { type: 'gyeol-auth', token: t }); });
     } else if (d.type === 'gyeol-login') {
       var mode = d.mode === 'login' || d.mode === 'signup' ? d.mode : undefined;
       if (d.provider === 'apple' && PLATFORM === 'ios' && P.SignInWithApple) loginApple(e.source, mode);
