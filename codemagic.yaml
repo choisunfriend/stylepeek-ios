@@ -147,14 +147,14 @@ workflows:
   # ==========================================================================
   # (2026-12-02) 안드로이드 손님 앱 APK — Play 스토어 출시 전, 지원 페이지에서 직접 내려받게
   # 준비(한 번): Codemagic → Team settings → Code signing identities → Android keystores →
-  #   stylepeek-release.keystore 업로드, Reference 이름 'stylepeek_keystore'
+  #   stylepeek-release.keystore 업로드, Reference 이름 'Stylepeek_Android_apk'
   #   ⚠ 키스토어·비밀번호를 잃어버리면 같은 앱으로 업데이트 불가 — 안전한 곳에 따로 보관
   # 실행: Start new build → "Today's Stylepeek Android APK"
   # 결과(Artifacts): stylepeek.apk → stylepeek-support Releases 에 같은 이름으로 첨부
   # ==========================================================================
   android-apk:
     name: Today's Stylepeek Android APK
-    instance_type: linux_x2
+    instance_type: mac_mini_m2   # (2026-12-02) 이 앱에서 linux_x2 를 못 써서 iOS 와 같은 맥으로 — 안드로이드도 빌드됨
     max_build_duration: 45
     environment:
       node: 20
