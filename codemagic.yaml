@@ -160,7 +160,7 @@ workflows:
       node: 20
       java: 21
       android_signing:
-        - stylepeek_keystore
+        - Stylepeek_Android_apk
       vars:
         APP_REPO: https://github.com/choisunfriend/haircut-helper-app.git
     triggering:
