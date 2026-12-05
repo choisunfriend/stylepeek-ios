@@ -30,6 +30,23 @@
                 <data android:scheme="com.ylcompany.stylepeek" android:host="oauth" />
             </intent-filter>
 
+            <!-- (2026-12-05) AI 에이전트 링크 — 앱 링크(확인되면 브라우저 없이 바로 앱): https://choisunfriend.github.io/open/?…
+                 확인 파일: https://choisunfriend.github.io/.well-known/assetlinks.json (패키지명 + 서명 키 SHA-256) · scripts/native-agent-link.js -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="choisunfriend.github.io" android:pathPrefix="/open" />
+            </intent-filter>
+
+            <!-- (2026-12-05) 열기 페이지의 「앱에서 보기」 버튼: com.ylcompany.stylepeek://open?… (인앱 브라우저처럼 앱 링크가 안 먹는 곳) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.ylcompany.stylepeek" android:host="open" />
+            </intent-filter>
+
         </activity>
 
         <provider
