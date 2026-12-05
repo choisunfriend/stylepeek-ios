@@ -1,0 +1,48 @@
+/* ==========================================================================
+ * native-agent-link.js (2026-12-05) — AI 에이전트 링크로 앱이 열렸을 때 앱 안 페이지로 넘김
+ *   들어오는 주소 두 가지:
+ *     https://choisunfriend.github.io/open/?tryon=…&outfits=…&hair=…   (앱 링크 · 확인되면 OS 가 바로 앱을 엶)
+ *     com.ylcompany.stylepeek://open?tryon=…&outfits=…&hair=…          (열기 페이지의 「앱에서 보기」 버튼)
+ *   → 앱 안 index.html?from=agent&… 로 다시 열면 haircut-helper-app 의 61-agent-link.js 가 옷·헤어를 입힘
+ *   · 앱이 꺼져 있다 열린 경우(getLaunchUrl)도 처리 — 같은 링크로 두 번 다시 열지 않게 기억(sessionStorage)
+ *   · OAuth 돌아오기(com.ylcompany.stylepeek://oauth)는 native-auth.js 가 처리 — 여기선 건드리지 않음
+ * ========================================================================== */
+(function () {
+  'use strict';
+  var P = (window.Capacitor && window.Capacitor.Plugins) || {};
+  if (!P.App) return;
+  var KEY = 'gyeol.agentLinkDone', ALLOWED = ['tryon', 'outfits', 'hair', 'product', 'salon', 'style'];
+
+  function paramsFrom(url) {
+    url = String(url || '');
+    var q = null;
+    try {
+      if (url.indexOf('com.ylcompany.stylepeek://open') === 0) {
+        q = new URL(url.replace('com.ylcompany.stylepeek://', 'https://x/')).searchParams;
+      } else {
+        var u = new URL(url);
+        if (u.hostname === 'choisunfriend.github.io' && /^\/open(\/|$)/.test(u.pathname)) q = u.searchParams;
+      }
+    } catch (e) { return null; }
+    if (!q) return null;
+    var out = new URLSearchParams({ from: 'agent' }), any = false;
+    ALLOWED.forEach(function (k) {
+      var v = q.get(k);
+      if (v && /^[A-Za-z0-9_,-]{1,300}$/.test(v)) { out.set(k, v); any = true; }
+    });
+    return any ? out : null;
+  }
+
+  function handle(url) {
+    var q = paramsFrom(url);
+    if (!q) return;
+    try { if (sessionStorage.getItem(KEY) === url) return; sessionStorage.setItem(KEY, url); } catch (e) {}
+    // 앱 안 페이지를 다시 엶 — index.html 의 첫 스크립트가 from=agent 를 보고 첫 안내·카메라를 건너뜀
+    location.replace('index.html?' + q.toString());
+  }
+
+  P.App.addListener('appUrlOpen', function (ev) { handle(ev && ev.url); });
+  if (typeof P.App.getLaunchUrl === 'function') {
+    P.App.getLaunchUrl().then(function (r) { if (r && r.url) handle(r.url); }).catch(function () {});
+  }
+})();
