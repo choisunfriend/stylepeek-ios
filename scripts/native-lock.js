@@ -7,6 +7,7 @@
  *   · 폰에 잠금 자체가 설정돼 있지 않으면 잠글 방법이 없으니 그냥 엶
  *   · 앱을 RELOCK_MS(10분) 넘게 백그라운드에 두었다가 돌아오면 다시 잠금
  *   · 잠금 화면 [잠금 해제] 아래 ☐ 다음부터 잠금 끄기 — 체크하고 풀면 꺼짐 · 꺼져 있으면 표지(#onboardOv.ob-cover) 맨 아래 ☐ 잠금 기능 켜기
+ *   · 잠금을 푼 뒤 30초 안에 앱 안 페이지가 다시 열리면(에이전트 링크 native-agent-link.js) 또 잠그지 않음
  *   · 앱 밖(웹 브라우저)에서는 아무것도 안 함
  *   플러그인: @capgo/capacitor-native-biometric 7.x (SPM 지원 — 이 프로젝트는 CapApp-SPM)
  * ========================================================================== */
@@ -16,7 +17,7 @@
   if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
   var P = C.Plugins || {}, BIO = P.NativeBiometric, APP = P.App;
   if (!BIO) return;
-  var OFF_KEY = 'gyeol_lock_off', RELOCK_MS = 10 * 60 * 1000, hiddenAt = 0, busy = false, cover = null;
+  var OFF_KEY = 'gyeol_lock_off', PASS_KEY = 'gyeol_lock_pass', PASS_MS = 30 * 1000, RELOCK_MS = 10 * 60 * 1000, hiddenAt = 0, busy = false, cover = null;
   var ko = (navigator.language || 'ko').toLowerCase().indexOf('ko') === 0;
   var T = function (k, e) { return ko ? k : e; };
   var isOff = function () { try { return localStorage.getItem(OFF_KEY) === '1'; } catch (e) { return false; } };
@@ -78,6 +79,7 @@
         fallbackTitle: T('암호 입력', 'Use passcode'),
       }).then(function () {
         busy = false; hideCover();
+        try { sessionStorage.setItem(PASS_KEY, String(Date.now())); } catch (e) {}   // 바로 이어지는 페이지 다시 열기(에이전트 링크)에서 또 잠그지 않게
         var cb = cover && cover.querySelector('#gyeolLockOff'); if (cb && cb.checked) { setOff(true); cb.checked = false; }   // 풀린 뒤에만 끔
       }, function () {
         busy = false; showCover(T('잠금을 풀어야 저장된 사진을 볼 수 있어요', 'Unlock to see your saved photos')); showRetry(true);
@@ -85,8 +87,19 @@
     }).catch(function () { busy = false; hideCover(); });     // 플러그인 오류로 앱을 못 쓰게 만들지는 않음
   }
 
+  /* (2026-12-06) 방금 잠금을 푼 직후 앱 안 페이지를 다시 연 경우(native-agent-link.js — 에이전트 링크) 두 번 잠그지 않음
+     · 표시는 sessionStorage(앱이 떠 있는 동안만)에 PASS_MS 안 한 번만 유효 — 읽자마자 지움 */
+  function justUnlocked() {
+    try {
+      var t = Number(sessionStorage.getItem(PASS_KEY) || 0);
+      sessionStorage.removeItem(PASS_KEY);
+      return t > 0 && Date.now() - t < PASS_MS;
+    } catch (e) { return false; }
+  }
+
   function maybeLock() {
     if (isOff()) return;
+    if (justUnlocked()) return;
     showCover('');
     hasSaved().then(function (yes) { if (yes) unlock(); else hideCover(); }, hideCover);
   }
