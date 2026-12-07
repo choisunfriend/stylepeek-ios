@@ -189,3 +189,53 @@ workflows:
           ls -la ../stylepeek.apk
     artifacts:
       - stylepeek.apk
+
+  # ==========================================================================
+  # (2026-12-07) app2 APK — haircut-helper-app2 로 만든 안드로이드 APK (기존 손님 앱과 따로 설치됨)
+  #   · 패키지 ID com.ylcompany.stylepeek.app2 · 앱 이름 "Stylepeek 2" — 폰에 두 앱이 같이 깔림
+  #   · 서명은 기존 APK와 같은 키스토어(Stylepeek_Android_apk)를 씀 — ID가 달라서 서로 안 덮어씀
+  # 실행: Start new build → "Today's Stylepeek Android APK (app2)"
+  # 결과(Artifacts): stylepeek-app2.apk
+  # ==========================================================================
+  android-apk-app2:
+    name: Today's Stylepeek Android APK (app2)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      node: 20
+      java: 21
+      android_signing:
+        - Stylepeek_Android_apk
+      vars:
+        APP_REPO: https://github.com/choisunfriend/haircut-helper-app2.git
+        APP_ID: com.ylcompany.stylepeek.app2
+        APP_NAME: Stylepeek 2
+    triggering:
+      events: []        # 수동 실행
+    scripts:
+      - name: 배포 레포 가져오기(app2)
+        script: git clone --depth 1 "$APP_REPO" ../haircut-helper-app2
+      - name: 패키지 설치
+        script: |
+          npm config set fetch-retries 5
+          npm config set fetch-retry-mintimeout 20000
+          npm config set fetch-retry-maxtimeout 120000
+          npm config set fetch-timeout 600000
+          npm ci --legacy-peer-deps || (sleep 20 && npm ci --legacy-peer-deps)
+      - name: www 만들기(라이브러리·글꼴·모델을 앱 안으로)
+        script: node scripts/prepare-www.mjs ../haircut-helper-app2
+      - name: Capacitor 동기화
+        script: npx cap sync android
+      - name: 앱 이름 바꾸기(홈 화면에서 구별)
+        script: |
+          sed -i '' "s#<string name=\"app_name\">[^<]*</string>#<string name=\"app_name\">$APP_NAME</string>#; s#<string name=\"title_activity_main\">[^<]*</string>#<string name=\"title_activity_main\">$APP_NAME</string>#" android/app/src/main/res/values/strings.xml
+          grep -n 'app_name\|title_activity_main' android/app/src/main/res/values/strings.xml
+      - name: APK 빌드
+        script: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../stylepeek-app2.apk
+          ls -la ../stylepeek-app2.apk
+    artifacts:
+      - stylepeek-app2.apk

@@ -4,7 +4,7 @@ android {
     namespace "com.ylcompany.stylepeek"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.ylcompany.stylepeek"
+        applicationId (System.getenv("APP_ID") ?: "com.ylcompany.stylepeek")   // (2026-12-07) app2 APK는 APP_ID로 다른 ID — 기존 앱과 따로 설치됨
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode((System.getenv("BUILD_NUMBER") ?: "1").toInteger())  // Codemagic 빌드 번호로 자동 증가 — 덮어 설치(업데이트)되려면 커져야 함
