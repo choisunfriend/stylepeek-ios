@@ -3,6 +3,7 @@
 workflows:
   ios-appstore:
     name: Today's Stylepeek iOS
+    # (2026-12-12) iOS는 app2(haircut-helper-app2) 내용으로 빌드 — 앱 ID·이름은 기존 그대로(com.ylcompany.stylepeek)
     instance_type: mac_mini_m2
     max_build_duration: 60
     integrations:
@@ -14,16 +15,16 @@ workflows:
       node: 20
       xcode: latest   # (2026-11-30) Apple이 Xcode 27 이상만 받음 · "27.2"로 적으면 M2에서 대기만 해서 latest(=27.2로 돌았던 설정)로
       vars:
-        APP_REPO: https://github.com/choisunfriend/haircut-helper-app.git
+        APP_REPO: https://github.com/choisunfriend/haircut-helper-app2.git
     triggering:
       events: []        # 수동 실행(Start new build)
     scripts:
       - name: 배포 레포 가져오기
-        script: git clone --depth 1 "$APP_REPO" ../haircut-helper-app
+        script: git clone --depth 1 "$APP_REPO" ../haircut-helper-app2
       - name: 패키지 설치
         script: npm ci --legacy-peer-deps
       - name: www 만들기(라이브러리·글꼴·모델을 앱 안으로)
-        script: node scripts/prepare-www.mjs ../haircut-helper-app
+        script: node scripts/prepare-www.mjs ../haircut-helper-app2
       - name: Capacitor 동기화
         script: npx cap sync ios
       - name: 서명 설정
@@ -63,18 +64,18 @@ workflows:
       node: 20
       xcode: latest
       vars:
-        APP_REPO: https://github.com/choisunfriend/haircut-helper-app.git
+        APP_REPO: https://github.com/choisunfriend/haircut-helper-app2.git
         BUNDLE_ID: com.ylcompany.stylepeek
         RUN_SECONDS: "90"
     triggering:
       events: []
     scripts:
       - name: 배포 레포 가져오기
-        script: git clone --depth 1 "$APP_REPO" ../haircut-helper-app
+        script: git clone --depth 1 "$APP_REPO" ../haircut-helper-app2
       - name: 패키지 설치
         script: npm ci --legacy-peer-deps
       - name: www 만들기
-        script: node scripts/prepare-www.mjs ../haircut-helper-app
+        script: node scripts/prepare-www.mjs ../haircut-helper-app2
       - name: Capacitor 동기화
         script: npx cap sync ios
       - name: 시뮬레이터용 빌드(서명 없음)
