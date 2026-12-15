@@ -12,7 +12,7 @@
   'use strict';
   var P = (window.Capacitor && window.Capacitor.Plugins) || {};
   if (!P.App) return;
-  var KEY = 'gyeol.agentLinkDone', ALLOWED = ['tryon', 'outfits', 'hair', 'product', 'salon', 'style'];
+  var KEY = 'gyeol.agentLinkDone', ALLOWED = ['tryon', 'mt', 'dt', 'outfits', 'hair', 'product', 'salon', 'style'];
 
   function paramsFrom(url) {
     url = String(url || '');
