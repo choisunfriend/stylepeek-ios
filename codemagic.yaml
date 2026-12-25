@@ -425,3 +425,61 @@ workflows:
           ls -la ../stylepeek-app2.apk
     artifacts:
       - stylepeek-app2.apk
+
+  # ==========================================================================
+  # (2026-12-25) Google Play 제출용 AAB — Play는 새 앱을 APK가 아니라 AAB로만 받음
+  #   · 버전 코드 = 1970년부터 지난 분(分) — 워크플로를 바꿔도 늘 커짐(BUILD_NUMBER는 워크플로마다 1부터 다시 셈)
+  #   · 보이는 버전 이름은 VERSION_NAME
+  # 실행: Start new build → "Today's Stylepeek Google Play AAB (diet)" · 결과(Artifacts): stylepeek-play.aab
+  # 처음 한 번은 Play Console에 직접 올림. 그다음부터 자동으로 올리려면 맨 아래 publishing 주석을 풀기
+  # ==========================================================================
+  android-play:
+    name: Today's Stylepeek Google Play AAB (diet)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      node: 20
+      java: 21
+      android_signing:
+        - Stylepeek_Android_apk
+      # groups:
+      #   - google_play        # 변수 GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS(서비스 계정 JSON · Secret)
+      vars:
+        APP_REPO: https://github.com/choisunfriend/haircut-helper-app2.git
+        APP_BRANCH: diet   # iOS 와 같은 app2 내용
+        VERSION_NAME: "1.0.0"
+    triggering:
+      events: []        # 수동 실행
+    scripts:
+      - name: 배포 레포 가져오기
+        script: git clone --depth 1 --branch "$APP_BRANCH" "$APP_REPO" ../haircut-helper-app2
+      - name: 패키지 설치
+        script: |
+          npm config set fetch-retries 5
+          npm config set fetch-retry-mintimeout 20000
+          npm config set fetch-retry-maxtimeout 120000
+          npm config set fetch-timeout 600000
+          npm ci --legacy-peer-deps || (sleep 20 && npm ci --legacy-peer-deps)
+      - name: www 만들기(라이브러리·글꼴·모델을 앱 안으로)
+        script: node scripts/prepare-www.mjs ../haircut-helper-app2
+      - name: Capacitor 동기화
+        script: npx cap sync android
+      - name: AAB 빌드
+        script: |
+          set -e
+          export VERSION_CODE=$(( $(date +%s) / 60 ))
+          echo "버전 이름 $VERSION_NAME · 버전 코드 $VERSION_CODE"
+          cd android
+          chmod +x gradlew
+          ./gradlew bundleRelease
+          cp app/build/outputs/bundle/release/app-release.aab ../stylepeek-play.aab
+          ls -la ../stylepeek-play.aab
+          # 서명이 빠지면 Play가 거절하므로 여기서 멈춤
+          jarsigner -verify ../stylepeek-play.aab | grep -q "jar verified" || (echo "❌ AAB 서명이 없음 — Codemagic 키스토어 이름을 확인하세요" && exit 1)
+    artifacts:
+      - stylepeek-play.aab
+    # publishing:
+    #   google_play:
+    #     credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS
+    #     track: internal
+    #     submit_as_draft: true
