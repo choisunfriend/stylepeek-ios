@@ -24,6 +24,8 @@ workflows:
         script: git clone --depth 1 --branch "${APP_BRANCH:-main}" "$APP_REPO" ../haircut-helper-app2
       - name: 패키지 설치
         script: npm ci --legacy-peer-deps
+      - name: 로그인 창 수정(Browser 플러그인)   # (2026-12-26) 구글·카카오 로그인 창이 안 보이던 문제
+        script: node scripts/patch-browser.mjs
       - name: www 만들기(라이브러리·글꼴·모델을 앱 안으로)
         script: node scripts/prepare-www.mjs ../haircut-helper-app2
       - name: Capacitor 동기화
@@ -72,6 +74,8 @@ workflows:
         script: git clone --depth 1 --branch "${APP_BRANCH:-main}" "$APP_REPO" ../haircut-helper-app2
       - name: 패키지 설치
         script: npm ci --legacy-peer-deps
+      - name: 로그인 창 수정(Browser 플러그인)   # (2026-12-26) 구글·카카오 로그인 창이 안 보이던 문제
+        script: node scripts/patch-browser.mjs
       - name: www 만들기(라이브러리·글꼴·모델을 앱 안으로)
         script: node scripts/prepare-www.mjs ../haircut-helper-app2
       - name: Capacitor 동기화
@@ -124,6 +128,8 @@ workflows:
         script: git clone --depth 1 --branch "${APP_BRANCH:-main}" "$APP_REPO" ../haircut-helper-app2
       - name: 패키지 설치
         script: npm ci --legacy-peer-deps
+      - name: 로그인 창 수정(Browser 플러그인)   # (2026-12-26) 구글·카카오 로그인 창이 안 보이던 문제
+        script: node scripts/patch-browser.mjs
       - name: www 만들기
         script: node scripts/prepare-www.mjs ../haircut-helper-app2
       - name: Capacitor 동기화
@@ -214,6 +220,8 @@ workflows:
         script: git clone --depth 1 --branch "${APP_BRANCH:-main}" "$APP_REPO" ../haircut-helper-app2
       - name: 패키지 설치
         script: npm ci --legacy-peer-deps
+      - name: 로그인 창 수정(Browser 플러그인)   # (2026-12-26) 구글·카카오 로그인 창이 안 보이던 문제
+        script: node scripts/patch-browser.mjs
       - name: www 만들기
         script: node scripts/prepare-www.mjs ../haircut-helper-app2
       - name: Capacitor 동기화
